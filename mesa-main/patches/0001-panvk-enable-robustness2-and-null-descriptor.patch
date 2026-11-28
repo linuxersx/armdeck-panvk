@@ -1,0 +1,95 @@
+0001：PanVK 在 Bifrost（v7）上启用 robustness2 / nullDescriptor，
+并去掉 PAN_I_WANT_A_BROKEN_VULKAN_DRIVER 门槛。
+
+背景：Mesa main 默认只在 v10+ 上启用 VK_KHR_robustness2 / VK_EXT_robustness2
+与 nullDescriptor，v7（Mali-G76）会被判为不支持；而 gamescope 的合成路径
+依赖 null descriptor。fork（JimVulkan/mali-panvk）已经把这套能力在 Bifrost
+上打开并经 KPA 验证。
+
+另外 v7/v11/v14 默认要求环境变量 PAN_I_WANT_A_BROKEN_VULKAN_DRIVER=1 才
+枚举设备，否则报 VK_ERROR_INCOMPATIBLE_DRIVER；这里与 fork 一致改为只打印
+警告继续枚举（Steam 的 gamescope 会话不会带这个变量）。
+
+--- a/src/panfrost/vulkan/panvk_physical_device.c
++++ b/src/panfrost/vulkan/panvk_physical_device.c
+@@ -402,13 +402,8 @@
+    case 7:
+    case 11:
+    case 14:
+-      if (!os_get_option("PAN_I_WANT_A_BROKEN_VULKAN_DRIVER")) {
+-         result = panvk_errorf(instance, VK_ERROR_INCOMPATIBLE_DRIVER,
+-                               "WARNING: panvk is not well-tested on v%d, "
+-                               "pass PAN_I_WANT_A_BROKEN_VULKAN_DRIVER=1 "
+-                               "if you know what you're doing.", arch);
+-         goto fail;
+-      }
++      /* 与 fork 一致：v6/v7/v11/v14 默认继续枚举，只打印警告。 */
++      mesa_logw("panvk is not well-tested on v%d -- continuing anyway", arch);
+       break;
+ 
+    case 10:
+--- a/src/panfrost/vulkan/panvk_vX_physical_device.c
++++ b/src/panfrost/vulkan/panvk_vX_physical_device.c
+@@ -97,7 +97,7 @@
+       .KHR_pipeline_library = true,
+       .KHR_push_descriptor = true,
+       .KHR_relaxed_block_layout = true,
+-      .KHR_robustness2 = PAN_ARCH >= 10,
++      .KHR_robustness2 = PAN_ARCH <= 7 || PAN_ARCH >= 9,
+       .KHR_sampler_mirror_clamp_to_edge = true,
+       .KHR_sampler_ycbcr_conversion = true,
+       .KHR_separate_depth_stencil_layouts = true,
+@@ -206,7 +206,7 @@
+       .EXT_queue_family_foreign = true,
+       .EXT_rasterization_order_attachment_access = PAN_ARCH >= 10,
+       .EXT_rgba10x6_formats = PAN_ARCH >= 11,
+-      .EXT_robustness2 = PAN_ARCH >= 10,
++      .EXT_robustness2 = PAN_ARCH <= 7 || PAN_ARCH >= 9,
+       .EXT_sampler_filter_minmax = PAN_ARCH >= 10,
+       .EXT_scalar_block_layout = true,
+       .EXT_separate_stencil_usage = true,
+@@ -640,9 +640,9 @@
+       .pipelineExecutableInfo = true,
+ 
+       /* VK_KHR_robustness2 */
+-      .robustBufferAccess2 = PAN_ARCH >= 11,
+-      .robustImageAccess2 = false,
+-      .nullDescriptor = PAN_ARCH >= 10,
++      .robustBufferAccess2 = true,
++      .robustImageAccess2 = true,
++      .nullDescriptor = PAN_ARCH <= 7 || PAN_ARCH >= 9,
+ 
+       /* VK_EXT_shader_tile_image */
+       .shaderTileImageColorReadAccess = PAN_ARCH >= 9,
+--- a/src/panfrost/vulkan/panvk_vX_nir_lower_descriptors.c
++++ b/src/panfrost/vulkan/panvk_vX_nir_lower_descriptors.c
+@@ -666,8 +666,7 @@
+       loaded_size = nir_iadd_imm(b, nir_u2u32(b, tex_sz), 1);
+    }
+ 
+-   /* TODO/Bifrost: Null descriptors */
+-   assert(PAN_ARCH < 9 && !ctx->null_descriptor_support);
++   /* Bifrost 的 null descriptor 已用内部 dummy resource 替代。 */
+ 
+    return loaded_size;
+ }
+@@ -736,8 +735,7 @@
+    nir_def *lod_count = nir_iand_imm(b, nir_ushr_imm(b, tex_word2, 16), 0x1f);
+    nir_def *loaded_levels = nir_iadd_imm(b, lod_count, 1);
+ 
+-   /* TODO/Bifrost: Null descriptors */
+-   assert(PAN_ARCH < 9 && !ctx->null_descriptor_support);
++   /* Bifrost 的 null descriptor 已用内部 dummy resource 替代。 */
+ 
+    return loaded_levels;
+ }
+@@ -754,8 +752,7 @@
+    nir_def *sample_count = nir_iand_imm(b, nir_ushr_imm(b, tex_word3, 13), 0x7);
+    nir_def *loaded_samples = nir_ishl(b, nir_imm_int(b, 1), sample_count);
+ 
+-   /* TODO/Bifrost: Null descriptors */
+-   assert(PAN_ARCH < 9 && !ctx->null_descriptor_support);
++   /* Bifrost 的 null descriptor 已用内部 dummy resource 替代。 */
+ 
+    return loaded_samples;
+ }

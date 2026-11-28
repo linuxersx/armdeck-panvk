@@ -1,0 +1,22 @@
+0003：Wayland WSI 在单 GPU 手持设备上把 same_gpu 固定为 true。
+
+Mesa main 的 linux-dmabuf v6 sampling tranche 判断在 gamescope 下会把
+same_gpu 误判为 false，导致 surface/队列支持失败（Steam 运行时里表现为
+找不到可用 GPU 或呈现失败）。fork 的行为是单 GPU 场景直接按同一设备处理。
+
+--- a/src/vulkan/wsi/wsi_common_wayland.c
++++ b/src/vulkan/wsi/wsi_common_wayland.c
+@@ -1723,6 +1723,13 @@
+                   minor(display->dmabuf_feedback.main_device) == wsi_wl->wsi->drm_info.primaryMinor);
+                display->display_device_dev = display->dmabuf_feedback.main_device;
+             }
++
++            /* fork 行为：单 GPU 手持设备上 compositor 的主设备就是我们的设备。
++             * Mesa main 的 dmabuf v6 sampling tranche 逻辑在 gamescope 上会把
++             * same_gpu 误判为 false，导致 surface/队列支持失败。 */
++            display->same_gpu = true;
++            if (!display->display_device_dev)
++               display->display_device_dev = display->dmabuf_feedback.main_device;
+          }
+    }
+ 

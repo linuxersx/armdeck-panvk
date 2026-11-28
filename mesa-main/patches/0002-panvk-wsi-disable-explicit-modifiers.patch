@@ -1,0 +1,18 @@
+0002：PanVK WSI 不暴露显式 dma-buf modifier（先只走线性）。
+
+Bifrost 上内核对部分显式 modifier 的导入会在 panvk_image_can_use_mod()
+处断言/拒绝；fork 同样把 supports_modifiers 关掉。关闭后 WSI 走无 modifier
+（线性）路径，配合 gamescope 侧的线性导入修复即可正常显示。
+
+--- a/src/panfrost/vulkan/panvk_wsi.c
++++ b/src/panfrost/vulkan/panvk_wsi.c
+@@ -55,7 +55,8 @@
+    if (result != VK_SUCCESS)
+       return result;
+ 
+-   physical_device->wsi_device.supports_modifiers = true;
++   /* Bifrost：WSI 显式 modifier 触发断言，先只走线性。 */
++   physical_device->wsi_device.supports_modifiers = false;
+    physical_device->wsi_device.can_present_on_device =
+       panvk_can_present_on_device;
+ 

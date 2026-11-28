@@ -2,3 +2,5 @@
 /out/
 /build/
 *.tar.gz
+
+.DS_Store

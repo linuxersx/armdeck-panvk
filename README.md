@@ -18,6 +18,16 @@ apiVersion:  1.3.363
 driverInfo:  Mesa 27.0.0-devel (git-58f2c55854)
 ```
 
+## 两种驱动
+
+| 方案 | 位置 | 说明 |
+| --- | --- | --- |
+| **Mesa main + 补丁（推荐）** | `mesa-main/` | 直接取上游 Mesa main，叠加 3 个 Bifrost 补丁；KPA 上从 2026-11-28 起默认使用，从零重编与验证过的二进制逐字节一致 |
+| fork 源码树（旧） | 仓库根目录 | JimVulkan/mali-panvk 完整树（含 Linux/Wayland 修复），保留作回退/对比 |
+
+`mesa-main/` 的补丁、构建方式与校验值见
+[`mesa-main/README.md`](mesa-main/README.md)。
+
 ## 来源
 
 - **Mesa 27.0.0-devel**
@@ -39,13 +49,14 @@ Android 构建脚本保留为 `build.sh`。
 ```text
 README.md                    本文件
 README.upstream.md           上游 fork 的 README
-build-panvk-mali27.sh        Linux / Wayland 构建脚本
+build-panvk-mali27.sh        fork 源码树的 Linux / Wayland 构建脚本
 build.sh                     上游 Android 构建脚本（保留）
-panfrost_icd.aarch64.json    Vulkan ICD 描述文件
+panfrost_icd.aarch64.json    Vulkan ICD 描述文件（api_version 1.4.0）
 meson.build                  源码树入口
 src/                         完整 panvk / Mesa 源码
 include/                     含恢复的 Vulkan WSI 头文件
 src/loader/                  从 Mesa main 恢复的 loader
+mesa-main/                   上游 Mesa main + 3 个补丁的构建（推荐，api_version 1.3.0）
 ```
 
 ## 与上游的差异
@@ -137,11 +148,14 @@ cat >/usr/share/vulkan/icd.d/panfrost_icd.aarch64.json <<'EOF'
     "file_format_version": "1.0.0",
     "ICD": {
         "library_path": "/usr/lib/libvulkan_panfrost.so",
-        "api_version": "1.4.0"
+        "api_version": "1.3.0"
     }
 }
 EOF
 ```
+
+`mesa-main/` 用 `1.3.0`（与设备一致）；fork 源码树写 `1.4.0` 只是 ICD 声明，
+实际能力以 `vulkaninfo` 为准。
 
 只想测试、不覆盖系统驱动：
 
